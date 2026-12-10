@@ -1,0 +1,5 @@
+# Test-only settings. This key signs tokens in tests only and is never used outside them.
+app:
+  security:
+    jwt:
+      secret: h8MeGjO2IR6zktplp2lhxoSIGIvG/7+mXCuMi0jM5wY=

@@ -1,5 +1,7 @@
 package com.dharmesh.invoice.customer;
 
+import static com.dharmesh.invoice.support.TestJwt.accountant;
+import static com.dharmesh.invoice.support.TestJwt.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -10,11 +12,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.dharmesh.invoice.common.exception.ResourceNotFoundException;
+import com.dharmesh.invoice.support.WebMvcSliceTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -24,7 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-@WebMvcTest(CustomerController.class)
+@WebMvcSliceTest(CustomerController.class)
 class CustomerControllerTest {
 
   private static final String VALID_BODY =
@@ -50,6 +52,7 @@ class CustomerControllerTest {
     var result =
         mvc.post()
             .uri("/api/v1/customers")
+            .with(accountant())
             .contentType(MediaType.APPLICATION_JSON)
             .content(VALID_BODY)
             .exchange();
@@ -76,6 +79,7 @@ class CustomerControllerTest {
     var result =
         mvc.post()
             .uri("/api/v1/customers")
+            .with(accountant())
             .contentType(MediaType.APPLICATION_JSON)
             .content(body)
             .exchange();
@@ -102,6 +106,7 @@ class CustomerControllerTest {
     assertThat(
             mvc.post()
                 .uri("/api/v1/customers")
+                .with(accountant())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
         .hasStatus(HttpStatus.BAD_REQUEST)
@@ -115,6 +120,7 @@ class CustomerControllerTest {
     assertThat(
             mvc.post()
                 .uri("/api/v1/customers")
+                .with(accountant())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{ not json"))
         .hasStatus(HttpStatus.BAD_REQUEST)
@@ -125,7 +131,7 @@ class CustomerControllerTest {
   void getUnknownCustomerReturns404ProblemDetail() {
     when(service.get(99)).thenThrow(new ResourceNotFoundException("Customer", 99));
 
-    var result = mvc.get().uri("/api/v1/customers/99").exchange();
+    var result = mvc.get().uri("/api/v1/customers/99").with(accountant()).exchange();
 
     assertThat(result)
         .hasStatus(HttpStatus.NOT_FOUND)
@@ -144,7 +150,7 @@ class CustomerControllerTest {
     when(service.search(isNull(), eq(expected)))
         .thenReturn(new PageImpl<>(List.of(CustomerFixtures.response(1)), expected, 1));
 
-    var result = mvc.get().uri("/api/v1/customers").exchange();
+    var result = mvc.get().uri("/api/v1/customers").with(accountant()).exchange();
 
     assertThat(result).hasStatus(HttpStatus.OK);
     assertThat(result).bodyJson().extractingPath("$.content[0].name").isEqualTo("Acme B.V.");
@@ -156,7 +162,10 @@ class CustomerControllerTest {
   void listPassesSearchTermAndCapsPageSize() {
     when(service.search(eq("acme"), any())).thenReturn(new PageImpl<>(List.of()));
 
-    assertThat(mvc.get().uri("/api/v1/customers?name=acme&size=1000&sort=email,desc"))
+    assertThat(
+            mvc.get()
+                .uri("/api/v1/customers?name=acme&size=1000&sort=email,desc")
+                .with(accountant()))
         .hasStatus(HttpStatus.OK);
 
     ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
@@ -172,6 +181,7 @@ class CustomerControllerTest {
     assertThat(
             mvc.put()
                 .uri("/api/v1/customers/42")
+                .with(accountant())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VALID_BODY))
         .hasStatus(HttpStatus.OK);
@@ -179,7 +189,8 @@ class CustomerControllerTest {
 
   @Test
   void deleteReturns204() {
-    assertThat(mvc.delete().uri("/api/v1/customers/42")).hasStatus(HttpStatus.NO_CONTENT);
+    assertThat(mvc.delete().uri("/api/v1/customers/42").with(admin()))
+        .hasStatus(HttpStatus.NO_CONTENT);
     verify(service).delete(42);
   }
 
@@ -187,11 +198,45 @@ class CustomerControllerTest {
   void deleteUnknownCustomerReturns404() {
     doThrow(new ResourceNotFoundException("Customer", 42)).when(service).delete(42);
 
-    assertThat(mvc.delete().uri("/api/v1/customers/42")).hasStatus(HttpStatus.NOT_FOUND);
+    assertThat(mvc.delete().uri("/api/v1/customers/42").with(admin()))
+        .hasStatus(HttpStatus.NOT_FOUND);
   }
 
   @Test
   void nonNumericIdReturns400() {
-    assertThat(mvc.get().uri("/api/v1/customers/abc")).hasStatus(HttpStatus.BAD_REQUEST);
+    assertThat(mvc.get().uri("/api/v1/customers/abc").with(accountant()))
+        .hasStatus(HttpStatus.BAD_REQUEST);
+  }
+
+  @Test
+  void requestWithoutTokenReturns401ProblemDetailWithBearerChallenge() {
+    var result = mvc.get().uri("/api/v1/customers").exchange();
+
+    assertThat(result)
+        .hasStatus(HttpStatus.UNAUTHORIZED)
+        .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+    // RFC 6750 challenge; Spring Security also appends RFC 9728 resource metadata.
+    assertThat(result.getResponse().getHeader("WWW-Authenticate")).startsWith("Bearer");
+    assertThat(result).bodyJson().extractingPath("$.title").isEqualTo("Unauthorized");
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void malformedTokenReturns401() {
+    assertThat(
+            mvc.get().uri("/api/v1/customers").header("Authorization", "Bearer not-a-real-token"))
+        .hasStatus(HttpStatus.UNAUTHORIZED)
+        .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+  }
+
+  @Test
+  void accountantCannotDeleteCustomers() {
+    var result = mvc.delete().uri("/api/v1/customers/42").with(accountant()).exchange();
+
+    assertThat(result)
+        .hasStatus(HttpStatus.FORBIDDEN)
+        .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+    assertThat(result).bodyJson().extractingPath("$.title").isEqualTo("Forbidden");
+    verifyNoInteractions(service);
   }
 }

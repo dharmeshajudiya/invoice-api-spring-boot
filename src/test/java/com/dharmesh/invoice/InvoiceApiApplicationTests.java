@@ -1,19 +1,16 @@
 package com.dharmesh.invoice;
 
+import static com.dharmesh.invoice.support.TestJwt.accountant;
+import static com.dharmesh.invoice.support.TestJwt.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.dharmesh.invoice.support.TestcontainersConfiguration;
+import com.dharmesh.invoice.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 class InvoiceApiApplicationTests {
 
   @Autowired private MockMvcTester mvc;
@@ -28,7 +25,25 @@ class InvoiceApiApplicationTests {
   }
 
   @Test
-  void sensitiveActuatorEndpointsAreNotExposed() {
-    assertThat(mvc.get().uri("/actuator/env")).hasStatus(HttpStatus.NOT_FOUND);
+  void sensitiveActuatorEndpointsAreNotExposedEvenToAdmins() {
+    assertThat(mvc.get().uri("/actuator/env").with(admin())).hasStatus(HttpStatus.NOT_FOUND);
+  }
+
+  @Test
+  void metricsRequireAdminRole() {
+    assertThat(mvc.get().uri("/actuator/metrics")).hasStatus(HttpStatus.UNAUTHORIZED);
+    assertThat(mvc.get().uri("/actuator/metrics").with(accountant()))
+        .hasStatus(HttpStatus.FORBIDDEN);
+    assertThat(mvc.get().uri("/actuator/metrics").with(admin())).hasStatus(HttpStatus.OK);
+  }
+
+  @Test
+  void openApiDocumentAndSwaggerUiArePublic() {
+    assertThat(mvc.get().uri("/v3/api-docs"))
+        .hasStatus(HttpStatus.OK)
+        .bodyJson()
+        .extractingPath("$.components.securitySchemes.bearerAuth.scheme")
+        .isEqualTo("bearer");
+    assertThat(mvc.get().uri("/swagger-ui/index.html")).hasStatus(HttpStatus.OK);
   }
 }

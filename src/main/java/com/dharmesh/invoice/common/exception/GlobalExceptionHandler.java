@@ -13,6 +13,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -55,6 +58,31 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             .toList();
     problem.setProperty("errors", violations);
     return handleExceptionInternal(ex, problem, headers, status, request);
+  }
+
+  /**
+   * Covers failed logins and missing/invalid bearer tokens (the latter forwarded by the security
+   * entry point). Token decoding errors are not echoed back: they can reveal validation details.
+   */
+  @ExceptionHandler(AuthenticationException.class)
+  ProblemDetail handleAuthentication(AuthenticationException ex) {
+    String detail =
+        ex instanceof BadCredentialsException
+            ? "Invalid email or password."
+            : "A valid bearer token is required to access this resource.";
+    return problem(HttpStatus.UNAUTHORIZED, "Unauthorized", detail);
+  }
+
+  @ExceptionHandler(UnauthorizedException.class)
+  ProblemDetail handleUnauthorized(UnauthorizedException ex) {
+    return problem(HttpStatus.UNAUTHORIZED, "Unauthorized", ex.getMessage());
+  }
+
+  /** Raised by URL rules and by {@code @PreAuthorize} on controller methods. */
+  @ExceptionHandler(AccessDeniedException.class)
+  ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+    return problem(
+        HttpStatus.FORBIDDEN, "Forbidden", "You do not have permission to perform this action.");
   }
 
   @ExceptionHandler(ResourceNotFoundException.class)

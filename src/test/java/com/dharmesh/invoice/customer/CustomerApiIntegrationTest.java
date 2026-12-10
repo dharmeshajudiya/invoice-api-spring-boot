@@ -1,23 +1,19 @@
 package com.dharmesh.invoice.customer;
 
+import static com.dharmesh.invoice.support.TestJwt.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.dharmesh.invoice.support.TestcontainersConfiguration;
+import com.dharmesh.invoice.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /** Full HTTP-to-database round trip for the customer API on PostgreSQL. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 class CustomerApiIntegrationTest {
 
   @Autowired private MockMvcTester mvc;
@@ -35,7 +31,7 @@ class CustomerApiIntegrationTest {
     String location = created.getResponse().getHeader("Location");
     assertThat(location).isNotNull();
 
-    assertThat(mvc.get().uri(location))
+    assertThat(mvc.get().uri(location).with(admin()))
         .hasStatus(HttpStatus.OK)
         .bodyJson()
         .extractingPath("$.billingAddress.countryCode")
@@ -44,6 +40,7 @@ class CustomerApiIntegrationTest {
     MvcTestResult updated =
         mvc.put()
             .uri(location)
+            .with(admin())
             .contentType(MediaType.APPLICATION_JSON)
             .content(body("Globex International", "ap@globex.test"))
             .exchange();
@@ -51,8 +48,8 @@ class CustomerApiIntegrationTest {
     assertThat(updated).bodyJson().extractingPath("$.name").isEqualTo("Globex International");
     assertThat(updated).bodyJson().extractingPath("$.version").asNumber().isEqualTo(1);
 
-    assertThat(mvc.delete().uri(location)).hasStatus(HttpStatus.NO_CONTENT);
-    assertThat(mvc.get().uri(location)).hasStatus(HttpStatus.NOT_FOUND);
+    assertThat(mvc.delete().uri(location).with(admin())).hasStatus(HttpStatus.NO_CONTENT);
+    assertThat(mvc.get().uri(location).with(admin())).hasStatus(HttpStatus.NOT_FOUND);
   }
 
   @Test
@@ -62,7 +59,7 @@ class CustomerApiIntegrationTest {
     create("Umbrella", "c@umbrella.test");
 
     MvcTestResult result =
-        mvc.get().uri("/api/v1/customers?name=INIT&sort=name,desc&size=1").exchange();
+        mvc.get().uri("/api/v1/customers?name=INIT&sort=name,desc&size=1").with(admin()).exchange();
 
     assertThat(result).hasStatus(HttpStatus.OK);
     assertThat(result).bodyJson().extractingPath("$.content[0].name").isEqualTo("Initrode");
@@ -72,7 +69,7 @@ class CustomerApiIntegrationTest {
 
   @Test
   void unknownSortPropertyReturns400() {
-    assertThat(mvc.get().uri("/api/v1/customers?sort=doesNotExist"))
+    assertThat(mvc.get().uri("/api/v1/customers?sort=doesNotExist").with(admin()))
         .hasStatus(HttpStatus.BAD_REQUEST)
         .bodyJson()
         .extractingPath("$.title")
@@ -82,6 +79,7 @@ class CustomerApiIntegrationTest {
   private MvcTestResult create(String name, String email) {
     return mvc.post()
         .uri("/api/v1/customers")
+        .with(admin())
         .contentType(MediaType.APPLICATION_JSON)
         .content(body(name, email))
         .exchange();

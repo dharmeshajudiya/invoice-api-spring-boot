@@ -7,6 +7,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +21,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 @RequestMapping("/api/v1/customers")
+@PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
 public class CustomerController {
 
   private final CustomerService service;
@@ -58,7 +60,9 @@ public class CustomerController {
     return service.update(id, request);
   }
 
+  /** Deletion is irreversible, so it is restricted to administrators. */
   @DeleteMapping("/{id}")
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<Void> delete(@PathVariable long id) {
     service.delete(id);
     return ResponseEntity.noContent().build();
