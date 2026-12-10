@@ -24,6 +24,12 @@ spring:
           time_zone: UTC
   flyway:
     locations: classpath:db/migration
+  data:
+    web:
+      pageable:
+        default-page-size: 20
+        # Caps ?size= so a single request cannot pull an entire table.
+        max-page-size: 100
 
 server:
   port: ${SERVER_PORT:8080}
