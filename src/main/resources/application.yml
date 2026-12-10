@@ -6,6 +6,24 @@ spring:
       enabled: true
   lifecycle:
     timeout-per-shutdown-phase: 20s
+  # Connection details come from the environment; no credentials are stored in the repository.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/invoice}
+    username: ${DB_USERNAME:invoice}
+    password: ${DB_PASSWORD:}
+    hikari:
+      pool-name: invoice-db
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only verifies the mappings match it.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
 
 server:
   port: ${SERVER_PORT:8080}
